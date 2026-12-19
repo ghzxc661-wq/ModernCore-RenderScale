@@ -94,21 +94,11 @@ if (m_appliedRenderScalePercent != g_cfg.renderScalePercent) {
 # Keep the virtual-GPU depth SRV physically matched to the color resource.
 Patch-File "src/gfx/d3d11_device_core.cpp" {
     param($t)
-    $old = @'
-		const UINT w = m_mainDepth->Desc().Width, h = m_mainDepth->Desc().Height;
-		D3D11_TEXTURE2D_DESC cDesc{};
-		if (m_mainColor->D3DTex()) m_mainColor->D3DTex()->GetDesc(&cDesc);
-		const DXGI_SAMPLE_DESC sDesc = (cDesc.SampleDesc.Count > 1u) ? cDesc.SampleDesc : DXGI_SAMPLE_DESC{ 1u, 0u };
-'@
-    $new = @'
-		const UINT logicalW = m_mainDepth->Desc().Width, logicalH = m_mainDepth->Desc().Height;
-		D3D11_TEXTURE2D_DESC cDesc{};
-		if (m_mainColor->D3DTex()) m_mainColor->D3DTex()->GetDesc(&cDesc);
-		const UINT w = cDesc.Width ? cDesc.Width : logicalW;
-		const UINT h = cDesc.Height ? cDesc.Height : logicalH;
-		const DXGI_SAMPLE_DESC sDesc = (cDesc.SampleDesc.Count > 1u) ? cDesc.SampleDesc : DXGI_SAMPLE_DESC{ 1u, 0u };
-'@
-    $t = Replace-Once $t $old $new "virtual depth physical size"
+    $line1 = "const UINT w = m_mainDepth->Desc().Width, h = m_mainDepth->Desc().Height;"
+    $t = Replace-Once $t $line1 "const UINT logicalW = m_mainDepth->Desc().Width, logicalH = m_mainDepth->Desc().Height;" "virtual depth logical dimensions"
+    $line2 = "if (m_mainColor->D3DTex()) m_mainColor->D3DTex()->GetDesc(&cDesc);"
+    $insert2 = $line2 + "`n`t`tconst UINT w = cDesc.Width ? cDesc.Width : logicalW;`n`t`tconst UINT h = cDesc.Height ? cDesc.Height : logicalH;"
+    $t = Replace-Once $t $line2 $insert2 "virtual depth physical dimensions"
     return Replace-Once $t "m_mainDepth->UpdateMainTargets(dTex, nullptr, dDsv, dSrv, w, h);" "m_mainDepth->UpdateMainTargets(dTex, nullptr, dDsv, dSrv, logicalW, logicalH);" "virtual depth logical descriptor"
 }
 
