@@ -157,6 +157,10 @@ jobs:
             [regex]::Replace($t, $cmdPattern, $cmdInsert)
           }
 
+      - name: Apply Stage 2 D3D11 RenderScale integration
+        shell: pwsh
+        run: ./scripts/apply-stage2.ps1 -SourceRoot "$env:GITHUB_WORKSPACE\upstream"
+
       - name: Build ASI
         shell: cmd
         working-directory: upstream
