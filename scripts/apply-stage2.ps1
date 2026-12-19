@@ -405,6 +405,13 @@ const bool effReusesOff = mtInfo.reusesOffscreenRt && !(isReplay && mtInfo.small
     return Replace-Once $t $oldHudEnd $newHudEnd "finish trailing native HUD span"
 }
 
+Patch-File "src/gfx/d3d11_exec_bind.cpp" {
+    param($t)
+    $needle = "FillVsFrameCb(fcb, activeView, m_proj, m_vp, useLiveView, m_replayProjScale,"
+    if (!$t.Contains($needle)) { throw "Stage 2 anchor missing: FFP viewport constants" }
+    $replacement = "const D3DVIEWPORT9 renderVp = BuildRenderViewport(m_vp);`n`t`t`t`tFillVsFrameCb(fcb, activeView, m_proj, renderVp, useLiveView, m_replayProjScale,"
+    return $t.Replace($needle, $replacement)
+}
 Patch-File "src/gfx/d3d11_exec_retained.cpp" {
     param($t)
     $oldWorld = @'
