@@ -33,35 +33,38 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
 
-          # 1. Patch src/core/config.h
-          $hPath = "upstream/src/core/config.h"
-          $hText = [System.IO.File]::ReadAllText($hPath, [System.Text.Encoding]::UTF8)
-          $hTarget = 'char     hudToggleKeyName[16] = "F12";'
-          $hInsert = $hTarget + "`r`n`tuint32_t renderScalePercent   = 80u;   // 50..100, step 5; 100 = native resolution"
-          if (!$hText.Contains($hTarget)) { throw "config.h target not found" }
-          [System.IO.File]::WriteAllText($hPath, $hText.Replace($hTarget, $hInsert), [System.Text.Encoding]::UTF8)
+          function Patch-File($path, [scriptblock]$transform) {
+            $raw = [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8)
+            $nl = if ($raw.Contains("`r`n")) { "`r`n" } else { "`n" }
+            $norm = $raw.Replace("`r`n", "`n")
+            $updated = & $transform $norm
+            if ($nl -eq "`r`n") { $updated = $updated.Replace("`n", "`r`n") }
+            [System.IO.File]::WriteAllText($path, $updated, [System.Text.Encoding]::UTF8)
+          }
 
-          # 2. Patch src/core/config.cpp
-          $cppPath = "upstream/src/core/config.cpp"
-          $cppText = [System.IO.File]::ReadAllText($cppPath, [System.Text.Encoding]::UTF8)
+          # 1. src/core/config.h
+          Patch-File "upstream/src/core/config.h" {
+            param($t)
+            $target = 'char     hudToggleKeyName[16] = "F12";'
+            if (!$t.Contains($target)) { throw "config.h target not found" }
+            $t.Replace($target, $target + "`n`tuint32_t renderScalePercent   = 80u;   // 50..100, step 5; 100 = native resolution")
+          }
 
-          $enTarget = '"HudToggleKey=%s\r\n"\r\n\t\t"\r\n"'
-          $enInsert = '"HudToggleKey=%s\r\n"\r\n\t\t"\r\n"\r\n\t\t"; 3D scene render scale (0.50..1.00, step 0.05; 1.00 = native)\r\n"\r\n\t\t"RenderScale=%u.%02u\r\n"\r\n\t\t"\r\n"'
-          if (!$cppText.Contains($enTarget)) { throw "config.cpp EN target not found" }
-          $cppText = $cppText.Replace($enTarget, $enInsert)
+          # 2. src/core/config.cpp
+          Patch-File "upstream/src/core/config.cpp" {
+            param($t)
+            $t = [regex]::Replace($t, '("HudToggleKey=%s\\r\\n"\s*"\\r\\n")', '$1' + "`n`t`t`"; 3D scene render scale (0.50..1.00, step 0.05; 1.00 = native)\r\n`"`n`t`t`"RenderScale=%u.%02u\r\n`"`n`t`t`"\r\n`"")
+            if (!$t.Contains("RenderScale=%u.%02u")) { throw "config.cpp INI format target not found" }
 
-          $ruTarget = '"HudToggleKey=%s\r\n"\r\n\t\t"\r\n"'
-          # Note: second occurrence is RU block; replace all occurrences of HudToggleKey block
-          $cppText = $cppText.Replace('"ConfigVersion=22\r\n",', '"ConfigVersion=23\r\n",')
-          $cppText = $cppText.Replace("g_cfg.hudToggleKeyName,`r`n`t`tGetMaxFps(),", "g_cfg.hudToggleKeyName,`r`n`t`tg_cfg.renderScalePercent / 100u,`r`n`t`tg_cfg.renderScalePercent % 100u,`r`n`t`tGetMaxFps(),")
+            $t = $t.Replace('"ConfigVersion=22\r\n",', '"ConfigVersion=23\r\n",')
+            $t = [regex]::Replace($t, '(g_cfg\.hudToggleKeyName,\s*)(GetMaxFps\(\),)', '$1' + "g_cfg.renderScalePercent / 100u,`n`t`tg_cfg.renderScalePercent % 100u,`n`t`t" + '$2')
 
-          $initTarget = "g_cfg.simHz = defaultSimHz;"
-          $initInsert = "g_cfg.simHz = defaultSimHz;`r`n`t`tg_cfg.renderScalePercent = 80u;"
-          if (!$cppText.Contains($initTarget)) { throw "config.cpp init target not found" }
-          $cppText = $cppText.Replace($initTarget, $initInsert)
+            if (!$t.Contains("g_cfg.simHz = defaultSimHz;")) { throw "config.cpp init target not found" }
+            $t = $t.Replace("g_cfg.simHz = defaultSimHz;", "g_cfg.simHz = defaultSimHz;`n`t`tg_cfg.renderScalePercent = 80u;")
 
-          $parseTarget = "FormatVkName(g_cfg.hudToggleVk, g_cfg.hudToggleKeyName, sizeof(g_cfg.hudToggleKeyName));`r`n`t}"
-          $parseInsert = @'
+            $parseTarget = "FormatVkName(g_cfg.hudToggleVk, g_cfg.hudToggleKeyName, sizeof(g_cfg.hudToggleKeyName));`n`t}"
+            if (!$t.Contains($parseTarget)) { throw "config.cpp parse target not found" }
+            $parseInsert = @'
           FormatVkName(g_cfg.hudToggleVk, g_cfg.hudToggleKeyName, sizeof(g_cfg.hudToggleKeyName));
           	}
           	{
@@ -79,12 +82,12 @@ jobs:
           				g_cfg.renderScalePercent = scalePercent;
           		}
           	}
-          '@
-          if (!$cppText.Contains($parseTarget)) { throw "config.cpp parse target not found" }
-          $cppText = $cppText.Replace($parseTarget, $parseInsert)
+          '@.Replace("`r`n", "`n")
+            $t = $t.Replace($parseTarget, $parseInsert)
 
-          $migTarget = "if (g_cfg.simHz != 0u && (g_cfg.simHz < 20u || g_cfg.simHz > 1000u))"
-          $migInsert = @'
+            $migTarget = "if (g_cfg.simHz != 0u && (g_cfg.simHz < 20u || g_cfg.simHz > 1000u))"
+            if (!$t.Contains($migTarget)) { throw "config.cpp mig target not found" }
+            $migInsert = @'
           if (cfgVer < 23u) {
           		g_cfg.renderScalePercent = 80u;
           		migrated = true;
@@ -92,28 +95,24 @@ jobs:
           	if (g_cfg.renderScalePercent < 50u || g_cfg.renderScalePercent > 100u || (g_cfg.renderScalePercent % 5u) != 0u)
           		g_cfg.renderScalePercent = 80u;
           	if (g_cfg.simHz != 0u && (g_cfg.simHz < 20u || g_cfg.simHz > 1000u))
-          '@
-          if (!$cppText.Contains($migTarget)) { throw "config.cpp mig target not found" }
-          $cppText = $cppText.Replace($migTarget, $migInsert)
+          '@.Replace("`r`n", "`n")
+            $t.Replace($migTarget, $migInsert)
+          }
 
-          [System.IO.File]::WriteAllText($cppPath, $cppText, [System.Text.Encoding]::UTF8)
+          # 3. src/ui/overlay_commands.cpp
+          Patch-File "upstream/src/ui/overlay_commands.cpp" {
+            param($t)
+            $helpEnTarget = 'SendSampChatInfo("{FF6EC7}/mc fps {FFFFFF}<0|10-10000> {CCCCCC}- FPS limit (0 = unlimited)");'
+            if (!$t.Contains($helpEnTarget)) { throw "overlay_commands.cpp EN help target not found" }
+            $t = $t.Replace($helpEnTarget, $helpEnTarget + '`n`t`tSendSampChatInfo("{FF6EC7}/mc scale {FFFFFF}<0.50-1.00> {CCCCCC}- 3D render scale, step 0.05 (staged setting)");')
 
-          # 3. Patch src/ui/overlay_commands.cpp
-          $cmdPath = "upstream/src/ui/overlay_commands.cpp"
-          $cmdText = [System.IO.File]::ReadAllText($cmdPath, [System.Text.Encoding]::UTF8)
+            $helpRuTarget = 'SendSampChatInfo("{FF6EC7}/mc fps {FFFFFF}<0|10-10000> {CCCCCC}- лимит FPS (0 = без лимита)");'
+            if (!$t.Contains($helpRuTarget)) { throw "overlay_commands.cpp RU help target not found" }
+            $t = $t.Replace($helpRuTarget, $helpRuTarget + '`n`t`tSendSampChatInfo("{FF6EC7}/mc scale {FFFFFF}<0.50-1.00> {CCCCCC}- масштаб 3D, шаг 0.05 (параметр настройки)");')
 
-          $helpEnTarget = 'SendSampChatInfo("{FF6EC7}/mc fps {FFFFFF}<0|10-10000> {CCCCCC}- FPS limit (0 = unlimited)");'
-          $helpEnInsert = $helpEnTarget + '`r`n`t`tSendSampChatInfo("{FF6EC7}/mc scale {FFFFFF}<0.50-1.00> {CCCCCC}- 3D render scale, step 0.05 (staged setting)");'
-          if (!$cmdText.Contains($helpEnTarget)) { throw "overlay_commands.cpp EN help target not found" }
-          $cmdText = $cmdText.Replace($helpEnTarget, $helpEnInsert)
-
-          $helpRuTarget = 'SendSampChatInfo("{FF6EC7}/mc fps {FFFFFF}<0|10-10000> {CCCCCC}- лимит FPS (0 = без лимита)");'
-          $helpRuInsert = $helpRuTarget + '`r`n`t`tSendSampChatInfo("{FF6EC7}/mc scale {FFFFFF}<0.50-1.00> {CCCCCC}- масштаб 3D, шаг 0.05 (параметр настройки)");'
-          if (!$cmdText.Contains($helpRuTarget)) { throw "overlay_commands.cpp RU help target not found" }
-          $cmdText = $cmdText.Replace($helpRuTarget, $helpRuInsert)
-
-          $cmdTarget = "if (_stricmp(arg, `"menu`") == 0) {`r`n`t`tToggleOverlayMenu();`r`n`t`treturn;`r`n`t}"
-          $cmdInsert = @'
+            $cmdPattern = 'if\s*\(_stricmp\(arg,\s*"menu"\)\s*==\s*0\)\s*\{\s*ToggleOverlayMenu\(\);\s*return;\s*\}'
+            if (![regex]::IsMatch($t, $cmdPattern)) { throw "overlay_commands.cpp menu target not found" }
+            $cmdInsert = @'
           if (_stricmp(arg, "menu") == 0) {
           		ToggleOverlayMenu();
           		return;
@@ -154,11 +153,9 @@ jobs:
           			scalePercent / 100u, scalePercent % 100u);
           		return;
           	}
-          '@
-          if (!$cmdText.Contains($cmdTarget)) { throw "overlay_commands.cpp cmd target not found" }
-          $cmdText = $cmdText.Replace($cmdTarget, $cmdInsert)
-
-          [System.IO.File]::WriteAllText($cmdPath, $cmdText, [System.Text.Encoding]::UTF8)
+          '@.Replace("`r`n", "`n")
+            [regex]::Replace($t, $cmdPattern, $cmdInsert)
+          }
 
       - name: Build ASI
         shell: cmd
