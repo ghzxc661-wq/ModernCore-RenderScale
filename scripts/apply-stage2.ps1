@@ -50,9 +50,9 @@ const UINT targetH = (std::max)(64u, static_cast<UINT>((static_cast<uint64_t>(h)
     $tail = @'
 m_appliedRenderScalePercent = scalePercent;
 if (scalePercent != 100u)
-`tLogInfo("RenderScale: logical %ux%u -> physical %ux%u (%u%%)", w, h, targetW, targetH, scalePercent);
-'@.Replace('`t', [string][char]9)
-    $replacement = $needle + "`n`t" + $tail
+    LogInfo("RenderScale: logical %ux%u -> physical %ux%u (%u%%)", w, h, targetW, targetH, scalePercent);
+'@
+    $replacement = $needle + "`n`t" + $tail.TrimEnd()
     $t = $t.Replace($needle, $replacement)
     return $t
 }
