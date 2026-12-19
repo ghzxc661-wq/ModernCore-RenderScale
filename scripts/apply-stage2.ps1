@@ -139,33 +139,23 @@ Patch-File "src/gfx/d3d11_exec_init.cpp" {
 
 Patch-File "src/gfx/d3d11_hud_cache.cpp" {
     param($t)
-    $oldBegin = @'
-	m_ctx->ClearRenderTargetView(slot.rtv, kZero);
-	m_ctx->OMSetRenderTargets(1, &slot.rtv, nullptr);
-	m_hudCaptureIdx = idx;
-	m_hudCapturing  = true;
-	m_dirtyFlags   |= 0x0088u;
-	return true;
+    $beginAnchor = "m_hudCapturing  = true;"
+    $beginInsert = @'
+m_hudCapturing  = true;
+D3D11_VIEWPORT nativeVp{
+    static_cast<float>(m_vp.X), static_cast<float>(m_vp.Y),
+    static_cast<float>(m_vp.Width), static_cast<float>(m_vp.Height),
+    1.0f - m_vp.MaxZ, 1.0f - m_vp.MinZ
+};
+m_ctx->RSSetViewports(1, &nativeVp);
+D3D11_RECT nativeScissor{ m_scissor.left, m_scissor.top, m_scissor.right, m_scissor.bottom };
+m_ctx->RSSetScissorRects(1, &nativeScissor);
+m_boundVp = m_vp; m_boundVpValid = true;
+m_boundScissor = m_scissor; m_boundScissorValid = true;
 '@
-    $newBegin = @'
-	m_ctx->ClearRenderTargetView(slot.rtv, kZero);
-	m_ctx->OMSetRenderTargets(1, &slot.rtv, nullptr);
-	m_hudCaptureIdx = idx;
-	m_hudCapturing  = true;
-	D3D11_VIEWPORT nativeVp{
-		static_cast<float>(m_vp.X), static_cast<float>(m_vp.Y),
-		static_cast<float>(m_vp.Width), static_cast<float>(m_vp.Height),
-		1.0f - m_vp.MaxZ, 1.0f - m_vp.MinZ
-	};
-	m_ctx->RSSetViewports(1, &nativeVp);
-	D3D11_RECT nativeScissor{ m_scissor.left, m_scissor.top, m_scissor.right, m_scissor.bottom };
-	m_ctx->RSSetScissorRects(1, &nativeScissor);
-	m_boundVp = m_vp; m_boundVpValid = true;
-	m_boundScissor = m_scissor; m_boundScissorValid = true;
-	m_dirtyFlags   |= 0x0088u;
-	return true;
-'@
-    $t = Replace-Once $t $oldBegin $newBegin "native HUD capture viewport"
+    if (!$t.Contains($beginAnchor)) { throw "Stage 2 anchor missing: HUD capture state" }
+    $beginInsert = $beginInsert.Replace("`r`n", "`n").Replace("`n", "`n`t").TrimEnd()
+    return $t.Replace($beginAnchor, $beginInsert)
 
     $bindAnchor = "bool changedRt = true;"
     if (($t.Split($bindAnchor).Length - 1) -lt 2) { throw "Stage 2 anchor missing: both HUD composite bindings" }
