@@ -177,7 +177,10 @@ m_boundScissor = m_scissor; m_boundScissorValid = true;
 		1.0f - renderVp.MaxZ, 1.0f - renderVp.MinZ
 	};
 '@
-    $t = $t.Replace($oldRestore, $newRestore)
+    $restorePos = $t.IndexOf($oldRestore, [StringComparison]::Ordinal)
+    if ($restorePos -ge 0) {
+        $t = $t.Substring(0, $restorePos) + $newRestore + $t.Substring($restorePos + $oldRestore.Length)
+    }
 
     $oldFn = @'
 void D3D11Executor::RestoreVpScissor()
