@@ -273,7 +273,9 @@ void D3D11Executor::RestoreVpScissor()
 	}
 }
 '@
-    return Replace-Once $t $oldFn $newFn "viewport scale helpers and native composer"
+    $fnPattern = '(?s)void D3D11Executor::RestoreVpScissor\(\)\s*\{.*?(?=\r?\nvoid D3D11Executor::PreUploadCfFoldCb)'
+    if (![regex]::IsMatch($t, $fnPattern)) { throw "Stage 2 anchor missing: RestoreVpScissor function range" }
+    return [regex]::Replace($t, $fnPattern, $newFn.TrimEnd() + "`n", 1)
 }
 
 Patch-File "src/gfx/d3d11_cmd_stream.cpp" {
