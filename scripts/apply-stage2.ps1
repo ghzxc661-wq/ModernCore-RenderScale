@@ -26,16 +26,9 @@ function Patch-File([string]$RelativePath, [scriptblock]$Transform) {
 # Stable D3D9 proxies keep native descriptors; their D3D11 backing resources scale.
 Patch-File "src/gfx/d3d11_device9.h" {
     param($t)
-    $old = @'
-	D11Surface9              *m_mainDepth = nullptr;
-	D11Surface9              *m_curRT     = nullptr;
-'@
-    $new = @'
-	D11Surface9              *m_mainDepth = nullptr;
-	uint32_t                  m_appliedRenderScalePercent = 100u;
-	D11Surface9              *m_curRT     = nullptr;
-'@
-    return Replace-Once $t $old $new "device applied scale member"
+    $pattern = '(?m)^(\s*D11Surface9\s+\*m_mainDepth\s*=\s*nullptr;\r?\n)'
+    if (![regex]::IsMatch($t, $pattern)) { throw "Stage 2 anchor missing: device main depth member" }
+    return [regex]::Replace($t, $pattern, '$1' + "`tuint32_t m_appliedRenderScalePercent = 100u;`n", 1)
 }
 Patch-File "src/gfx/d3d11_device_core.cpp" {
     param($t)
