@@ -359,6 +359,37 @@ const bool effReusesOff = mtInfo.reusesOffscreenRt && !(isReplay && mtInfo.small
 '@
     $t = Replace-Once $t $oldHbao $newHbao "HBAO physical resolution"
 
+    $simHudOld = @'
+		if (simHudSplit) {
+			while (simHudIdx < hudCnt) {
+				if (!simHudInside && cmdOff == mtInfo.hudSpans[simHudIdx].firstCmdOff) { flushSimDynPrimBatch(); m_canCoalesceDynPrim = false; simHudInside = true; break; }
+				if (simHudInside && cmdOff >= mtInfo.hudSpans[simHudIdx].endCmdOff) { flushSimDynPrimBatch(); m_canCoalesceDynPrim = false; simHudInside = false; ++simHudIdx; continue; }
+				break;
+			}
+		} else if (isReplay && activeMainRtv && hudCnt > 0u) {
+'@
+    $simHudNew = @'
+		if (simHudSplit) {
+			while (simHudIdx < hudCnt) {
+				if (!simHudInside && cmdOff == mtInfo.hudSpans[simHudIdx].firstCmdOff) {
+					flushSimDynPrimBatch(); m_canCoalesceDynPrim = false;
+					if (m_mainScaled) BeginHudCapture(simHudIdx, m_mainLogicalW, m_mainLogicalH);
+					simHudInside = true; break;
+				}
+				if (simHudInside && cmdOff >= mtInfo.hudSpans[simHudIdx].endCmdOff) {
+					flushSimDynPrimBatch(); m_canCoalesceDynPrim = false;
+					if (m_mainScaled && m_hudCapturing) {
+						EndHudCaptureAndComposite(simHudIdx, nullptr, false);
+						m_ctx->OMSetRenderTargets(1u, &activeMainRtv, m_curDsv);
+						RestoreVpScissor();
+					}
+					simHudInside = false; ++simHudIdx; continue;
+				}
+				break;
+			}
+		} else if (isReplay && activeMainRtv && hudCnt > 0u) {
+'@
+    $t = Replace-Once $t $simHudOld $simHudNew "native HUD capture in Sim pass"
     $oldHudFinish = @'
 				if (m_hudCapturing) EndHudCaptureAndComposite(activeHudIdx, activeMainRtv, false);
 				else { hudSkipping = false; RestoreVpScissor(); }
