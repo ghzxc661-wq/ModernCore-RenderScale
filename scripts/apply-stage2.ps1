@@ -32,22 +32,17 @@ Patch-File "src/gfx/d3d11_device9.h" {
 }
 Patch-File "src/gfx/d3d11_device_core.cpp" {
     param($t)
-    $old = @'
-	const bool virtGpu   = m_presenter.IsVirtualGpu();
-	const bool needDsSrv = !virtGpu || (g_cfg.ambientOcclusion > 0u);
-	const DXGI_FORMAT dFmt = virtGpu ? (needDsSrv ? DXGI_FORMAT_R32_TYPELESS : DXGI_FORMAT_D32_FLOAT)
+    $needle = "const bool needDsSrv = !virtGpu || (g_cfg.ambientOcclusion > 0u);"
+    if (!$t.Contains($needle)) { throw "Stage 2 anchor missing: needDsSrv" }
+    $insert = @'
+const bool needDsSrv = !virtGpu || (g_cfg.ambientOcclusion > 0u);
+const uint32_t scalePercent =
+    (g_cfg.renderScalePercent >= 50u && g_cfg.renderScalePercent <= 100u &&
+     (g_cfg.renderScalePercent % 5u) == 0u) ? g_cfg.renderScalePercent : 100u;
+const UINT targetW = (std::max)(64u, static_cast<UINT>((static_cast<uint64_t>(w) * scalePercent + 50u) / 100u));
+const UINT targetH = (std::max)(64u, static_cast<UINT>((static_cast<uint64_t>(h) * scalePercent + 50u) / 100u));
 '@
-    $new = @'
-	const bool virtGpu   = m_presenter.IsVirtualGpu();
-	const bool needDsSrv = !virtGpu || (g_cfg.ambientOcclusion > 0u);
-	const uint32_t scalePercent =
-		(g_cfg.renderScalePercent >= 50u && g_cfg.renderScalePercent <= 100u &&
-		 (g_cfg.renderScalePercent % 5u) == 0u) ? g_cfg.renderScalePercent : 100u;
-	const UINT targetW = (std::max)(64u, static_cast<UINT>((static_cast<uint64_t>(w) * scalePercent + 50u) / 100u));
-	const UINT targetH = (std::max)(64u, static_cast<UINT>((static_cast<uint64_t>(h) * scalePercent + 50u) / 100u));
-	const DXGI_FORMAT dFmt = virtGpu ? (needDsSrv ? DXGI_FORMAT_R32_TYPELESS : DXGI_FORMAT_D32_FLOAT)
-'@
-    $t = Replace-Once $t $old $new "scaled main dimensions"
+    $t = $t.Replace($needle, $insert)
     $t = Replace-Once $t "D3D11_TEXTURE2D_DESC cd{ w, h, 1u, 1u, DXGI_FORMAT_B8G8R8A8_UNORM," "D3D11_TEXTURE2D_DESC cd{ targetW, targetH, 1u, 1u, DXGI_FORMAT_B8G8R8A8_UNORM," "color target allocation"
     $t = Replace-Once $t "D3D11_TEXTURE2D_DESC dd{ w, h, 1u, 1u, dFmt," "D3D11_TEXTURE2D_DESC dd{ targetW, targetH, 1u, 1u, dFmt," "depth target allocation"
     $oldTail = @'
