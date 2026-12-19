@@ -1,0 +1,87 @@
+
+name: Build ModernCore ASI (MSVC x86)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile ModernCore x86
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout modification
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout original ModernCore v1.2
+        uses: actions/checkout@v4
+        with:
+          repository: xKumorio/ModernCore
+          ref: v1.2
+          path: upstream
+          persist-credentials: false
+
+      - name: Apply RenderScale patch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $patchPath = Join-Path $env:GITHUB_WORKSPACE "render-scale-stage1.patch"
+
+          if (!(Test-Path $patchPath)) {
+            throw "render-scale-stage1.patch not found"
+          }
+
+          git -C upstream apply --check $patchPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "Patch validation failed"
+          }
+
+          git -C upstream apply $patchPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "Patch application failed"
+          }
+
+      - name: Build ASI
+        shell: cmd
+        working-directory: upstream
+        run: build.bat
+
+      - name: Prepare artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $source = Join-Path $env:GITHUB_WORKSPACE "upstream\build\ModernCore(tg @softik_inquisitor).asi"
+          $outputDir = Join-Path $env:GITHUB_WORKSPACE "artifacts"
+          $output = Join-Path $outputDir "ModernCore-RenderScale-stage1.asi"
+
+          if (!(Test-Path $source)) {
+            throw "Compiled ASI not found: $source"
+          }
+
+          New-Item -ItemType Directory -Force $outputDir | Out-Null
+          Copy-Item $source $output
+
+          $hash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()
+
+          [System.IO.File]::WriteAllText(
+            (Join-Path $outputDir "SHA256SUMS.txt"),
+            "$hash  ModernCore-RenderScale-stage1.asi`n",
+            [System.Text.Encoding]::ASCII
+          )
+
+      - name: Upload compiled ASI
+        uses: actions/upload-artifact@v4
+        with:
+          name: ModernCore-RenderScale-stage1-x86
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14
