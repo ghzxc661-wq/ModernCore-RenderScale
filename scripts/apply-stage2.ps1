@@ -108,16 +108,9 @@ Patch-File "src/gfx/d3d11_cmd_stream.h" {
     $publicAnchor = "ID3D11ShaderResourceView *cursorSrv, int dstX, int dstY, UINT curW, UINT curH);"
     $publicInsert = $publicAnchor + "`n`tvoid CompositeNativeHudLayers(ID3D11RenderTargetView *targetRtv, UINT width, UINT height);"
     $t = Replace-Once $t $publicAnchor $publicInsert "native HUD compositor API"
-    $oldInfo = @'
-		bool             has3dAoWorld = false, mainIsMsaa = false;
-		uint32_t         last3dAoCmdOff = UINT32_MAX, msaa2dStartOff = UINT32_MAX;
-'@
-    $newInfo = @'
-		bool             has3dAoWorld = false, mainIsMsaa = false;
-		uint32_t         mainLogicalW = 0u, mainLogicalH = 0u, mainPhysicalW = 0u, mainPhysicalH = 0u;
-		uint32_t         last3dAoCmdOff = UINT32_MAX, msaa2dStartOff = UINT32_MAX;
-'@
-    $t = Replace-Once $t $oldInfo $newInfo "MainTargetInfo dimensions"
+    $infoAnchor = "bool             has3dAoWorld = false, mainIsMsaa = false;"
+    $infoInsert = $infoAnchor + "`n`t`tuint32_t         mainLogicalW = 0u, mainLogicalH = 0u, mainPhysicalW = 0u, mainPhysicalH = 0u;"
+    $t = Replace-Once $t $infoAnchor $infoInsert "MainTargetInfo dimensions"
     $oldDecl = @'
 	void            RestoreVpScissor();
 '@
