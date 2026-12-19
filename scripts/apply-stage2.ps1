@@ -275,30 +275,22 @@ void D3D11Executor::RestoreVpScissor()
 
 Patch-File "src/gfx/d3d11_cmd_stream.cpp" {
     param($t)
-    $oldAnalysis = @'
-	if (!keepReplay && !mtHit) {
-		mtInfo = AnalyzeMainTarget(buf, mainRtv, mainColorRes, !isReplay);
-		if (!isReplay) { m_cachedMtInfo = mtInfo; m_cachedMtSeq = buf.FrameSeq(); m_cachedMtRtv = mainRtv; }
-	}
-	const bool effReusesOff = mtInfo.reusesOffscreenRt && !(isReplay && mtInfo.smallOffReuseOk);
+    $analysisAnchor = "const bool effReusesOff = mtInfo.reusesOffscreenRt && !(isReplay && mtInfo.smallOffReuseOk);"
+    $analysisInsert = @'
+m_mainLogicalW = mtInfo.mainLogicalW;
+m_mainLogicalH = mtInfo.mainLogicalH;
+m_mainPhysicalW = mtInfo.mainPhysicalW;
+m_mainPhysicalH = mtInfo.mainPhysicalH;
+m_mainScaleX = (m_mainLogicalW > 0u) ? static_cast<float>(m_mainPhysicalW) / static_cast<float>(m_mainLogicalW) : 1.0f;
+m_mainScaleY = (m_mainLogicalH > 0u) ? static_cast<float>(m_mainPhysicalH) / static_cast<float>(m_mainLogicalH) : 1.0f;
+m_mainScaled = (m_mainLogicalW > 0u && m_mainLogicalH > 0u &&
+                m_mainPhysicalW > 0u && m_mainPhysicalH > 0u &&
+                (m_mainPhysicalW < m_mainLogicalW || m_mainPhysicalH < m_mainLogicalH));
+const bool effReusesOff = mtInfo.reusesOffscreenRt && !(isReplay && mtInfo.smallOffReuseOk);
 '@
-    $newAnalysis = @'
-	if (!keepReplay && !mtHit) {
-		mtInfo = AnalyzeMainTarget(buf, mainRtv, mainColorRes, !isReplay);
-		if (!isReplay) { m_cachedMtInfo = mtInfo; m_cachedMtSeq = buf.FrameSeq(); m_cachedMtRtv = mainRtv; }
-	}
-	m_mainLogicalW = mtInfo.mainLogicalW;
-	m_mainLogicalH = mtInfo.mainLogicalH;
-	m_mainPhysicalW = mtInfo.mainPhysicalW;
-	m_mainPhysicalH = mtInfo.mainPhysicalH;
-	m_mainScaleX = (m_mainLogicalW > 0u) ? static_cast<float>(m_mainPhysicalW) / static_cast<float>(m_mainLogicalW) : 1.0f;
-	m_mainScaleY = (m_mainLogicalH > 0u) ? static_cast<float>(m_mainPhysicalH) / static_cast<float>(m_mainLogicalH) : 1.0f;
-	m_mainScaled = (m_mainLogicalW > 0u && m_mainLogicalH > 0u &&
-	                m_mainPhysicalW > 0u && m_mainPhysicalH > 0u &&
-	                (m_mainPhysicalW < m_mainLogicalW || m_mainPhysicalH < m_mainLogicalH));
-	const bool effReusesOff = mtInfo.reusesOffscreenRt && !(isReplay && mtInfo.smallOffReuseOk);
-'@
-    $t = Replace-Once $t $oldAnalysis $newAnalysis "derive logical and physical scale"
+    if (!$t.Contains($analysisAnchor)) { throw "Stage 2 anchor missing: effReusesOff" }
+    $analysisInsert = $analysisInsert.TrimEnd()
+    return $t.Replace($analysisAnchor, $analysisInsert)
     $t = Replace-Once $t "(isReplay || !mtInfo.reusesOffscreenRt);" "(isReplay || !mtInfo.reusesOffscreenRt) && !m_mainScaled;" "disable direct backbuffer optimization"
     $t = Replace-Once $t "const bool wantMsaa2d = !keepReplay && !directToBb && !m_prepSkipDraw && mtInfo.mainIsMsaa &&" "const bool wantMsaa2d = !keepReplay && !directToBb && !m_mainScaled && !m_prepSkipDraw && mtInfo.mainIsMsaa &&" "disable MSAA 2D resolve plane"
     $t = Replace-Once $t "(effectiveMainRtv != nullptr) && !dumping &&" "(effectiveMainRtv != nullptr) && !m_mainScaled && !dumping &&" "disable recorded replay command list"
