@@ -461,30 +461,6 @@ Patch-File "src/gfx/d3d11_cmd_stream.cpp" {
     return Replace-Once $t $oldHudEnd $newHudEnd "finish trailing native HUD span"
 }
 
-Patch-File "src/gfx/d3d11_exec_bind.cpp" {
-    param($t)
-    $oldHalf = @'
-			uint32_t halfPxX = 0u, halfPxY = 0u;
-			if (UsesD3D9HalfPxOffset(m_curDsv != nullptr, m_rs[D3DRS_ZENABLE], m_rs[D3DRS_ZFUNC])) {
-				const uint32_t vpW = m_vp.Width ? m_vp.Width : m_curRtW, vpH = m_vp.Height ? m_vp.Height : m_curRtH;
-'@
-    $newHalf = @'
-			uint32_t halfPxX = 0u, halfPxY = 0u;
-			if (UsesD3D9HalfPxOffset(m_curDsv != nullptr, m_rs[D3DRS_ZENABLE], m_rs[D3DRS_ZFUNC])) {
-				const D3DVIEWPORT9 renderVp = BuildRenderViewport(m_vp);
-				const uint32_t vpW = renderVp.Width ? renderVp.Width : m_curRtPhysicalW, vpH = renderVp.Height ? renderVp.Height : m_curRtPhysicalH;
-'@
-    $t = Replace-Once $t $oldHalf $newHalf "physical half pixel offset"
-    $oldCb = @'
-				FillVsFrameCb(fcb, activeView, m_proj, m_vp, useLiveView, m_replayProjScale,
-'@
-    $newCb = @'
-				const D3DVIEWPORT9 renderVp = BuildRenderViewport(m_vp);
-				FillVsFrameCb(fcb, activeView, m_proj, renderVp, useLiveView, m_replayProjScale,
-'@
-    return Replace-Once $t $oldCb $newCb "FFP physical viewport constants"
-}
-
 Patch-File "src/gfx/d3d11_exec_retained.cpp" {
     param($t)
     $oldWorld = @'
