@@ -189,20 +189,11 @@ Patch-File "src/gfx/d3d11_hud_cache.cpp" {
 '@
     $t = Replace-Once $t $oldBegin $newBegin "native HUD capture viewport"
 
-    $oldBind = @'
-	bool changedRt = true;
-	if (m_recordingReplayCl) {
-		m_ctx->OMSetRenderTargets(1, &targetRtv, m_curDsv);
-'@
-    $newBind = @'
-	bool changedRt = true;
-	ID3D11DepthStencilView *targetDsv = (targetRtv == m_curRtv) ? m_curDsv : nullptr;
-	if (m_recordingReplayCl) {
-		m_ctx->OMSetRenderTargets(1, &targetRtv, targetDsv);
-'@
-    $t = Replace-Once $t $oldBind $newBind "HUD composition depth binding"
-    $t = Replace-Once $t "if (changedRt) m_ctx->OMSetRenderTargets(1, &targetRtv, m_curDsv);" "if (changedRt) m_ctx->OMSetRenderTargets(1, &targetRtv, targetDsv);" "HUD composition depth restore"
-
+    $bindAnchor = "bool changedRt = true;"
+    if (($t.Split($bindAnchor).Length - 1) -lt 2) { throw "Stage 2 anchor missing: both HUD composite bindings" }
+    $bindInsert = $bindAnchor + "`n`tID3D11DepthStencilView *targetDsv = (targetRtv == m_curRtv) ? m_curDsv : nullptr;"
+    $t = $t.Replace($bindAnchor, $bindInsert)
+    $t = $t.Replace("m_ctx->OMSetRenderTargets(1, &targetRtv, m_curDsv);", "m_ctx->OMSetRenderTargets(1, &targetRtv, targetDsv);")
     $oldRestore = @'
 	D3D11_VIEWPORT rvp{
 		static_cast<float>(m_vp.X), static_cast<float>(m_vp.Y),
@@ -218,7 +209,7 @@ Patch-File "src/gfx/d3d11_hud_cache.cpp" {
 		1.0f - renderVp.MaxZ, 1.0f - renderVp.MinZ
 	};
 '@
-    $t = Replace-Once $t $oldRestore $newRestore "scaled HUD restore viewport"
+    $t = $t.Replace($oldRestore, $newRestore)
 
     $oldFn = @'
 void D3D11Executor::RestoreVpScissor()
@@ -486,25 +477,20 @@ Patch-File "src/gfx/d3d11_exec_retained.cpp" {
 
 Patch-File "src/gfx/d3d11_device_draw.cpp" {
     param($t)
-    $old = @'
-	outEnv.rtWidth  = m_curRT ? m_curRT->Desc().Width  : m_pp.BackBufferWidth;
-	outEnv.rtHeight = m_curRT ? m_curRT->Desc().Height : m_pp.BackBufferHeight;
-'@
-    $new = @'
-	outEnv.rtWidth  = m_curRT ? m_curRT->Desc().Width  : m_pp.BackBufferWidth;
-	outEnv.rtHeight = m_curRT ? m_curRT->Desc().Height : m_pp.BackBufferHeight;
-	if (m_curRT && m_curRT->D3DTex()) {
-		D3D11_TEXTURE2D_DESC rtDesc{};
-		m_curRT->D3DTex()->GetDesc(&rtDesc);
-		if (rtDesc.Width > 0u && rtDesc.Height > 0u) {
-			outEnv.rtWidth = rtDesc.Width;
-			outEnv.rtHeight = rtDesc.Height;
-		}
-	}
-'@
-    return Replace-Once $t $old $new "Retained Hi-Z physical dimensions"
+    $needle = "outEnv.rtHeight = m_curRT ? m_curRT->Desc().Height : m_pp.BackBufferHeight;"
+    if (!$t.Contains($needle)) { throw "Stage 2 anchor missing: retained rtHeight" }
+    $addition = @'
+if (m_curRT && m_curRT->D3DTex()) {
+    D3D11_TEXTURE2D_DESC rtDesc{};
+    m_curRT->D3DTex()->GetDesc(&rtDesc);
+    if (rtDesc.Width > 0u && rtDesc.Height > 0u) {
+        outEnv.rtWidth = rtDesc.Width;
+        outEnv.rtHeight = rtDesc.Height;
+    }
 }
-
+'@
+    return $t.Replace($needle, $needle + "`n`t" + $addition.TrimEnd())
+}
 Patch-File "src/gfx/d3d11_presenter.cpp" {
     param($t)
     $old = @'
