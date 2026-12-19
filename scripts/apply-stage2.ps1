@@ -484,16 +484,10 @@ if (m_curRT && m_curRT->D3DTex()) {
 }
 Patch-File "src/gfx/d3d11_presenter.cpp" {
     param($t)
-    $old = @'
-		if (m_overlayFn && (UiIsHudVisible() || UiIsMenuOpen() || UiIsDebugHud()))
-			m_overlayFn(m_dev, m_ctx, m_bbRtv, m_swapW, m_swapH);
-'@
-    $new = @'
-		m_exec.CompositeNativeHudLayers(m_bbRtv, m_swapW, m_swapH);
-		if (m_overlayFn && (UiIsHudVisible() || UiIsMenuOpen() || UiIsDebugHud()))
-			m_overlayFn(m_dev, m_ctx, m_bbRtv, m_swapW, m_swapH);
-'@
-    return Replace-Once $t $old $new "native HUD composite after scene upscale"
+    $overlayAnchor = "m_overlayFn(m_dev, m_ctx, m_bbRtv, m_swapW, m_swapH);"
+    if (!$t.Contains($overlayAnchor)) { throw "Stage 2 anchor missing: presenter overlay callback" }
+    $overlayInsert = "m_exec.CompositeNativeHudLayers(m_bbRtv, m_swapW, m_swapH);`n`t`t" + $overlayAnchor
+    return $t.Replace($overlayAnchor, $overlayInsert)
 }
 Patch-File "src/ui/overlay_commands.cpp" {
     param($t)
