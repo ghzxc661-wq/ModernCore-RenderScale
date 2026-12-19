@@ -155,7 +155,7 @@ m_boundScissor = m_scissor; m_boundScissorValid = true;
 '@
     if (!$t.Contains($beginAnchor)) { throw "Stage 2 anchor missing: HUD capture state" }
     $beginInsert = $beginInsert.Replace("`r`n", "`n").Replace("`n", "`n`t").TrimEnd()
-    return $t.Replace($beginAnchor, $beginInsert)
+    $t = $t.Replace($beginAnchor, $beginInsert)
 
     $bindAnchor = "bool changedRt = true;"
     if (($t.Split($bindAnchor).Length - 1) -lt 2) { throw "Stage 2 anchor missing: both HUD composite bindings" }
