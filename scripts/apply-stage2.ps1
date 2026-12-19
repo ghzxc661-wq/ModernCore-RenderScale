@@ -105,16 +105,9 @@ Patch-File "src/gfx/d3d11_device_core.cpp" {
 # Executor state for logical D3D9 coordinates and physical D3D11 dimensions.
 Patch-File "src/gfx/d3d11_cmd_stream.h" {
     param($t)
-    $oldPublic = @'
-	void BlitCursorOverlay(ID3D11RenderTargetView *dstRtv, UINT dstW, UINT dstH,
-	                       ID3D11ShaderResourceView *cursorSrv, int dstX, int dstY, UINT curW, UINT curH);
-'@
-    $newPublic = @'
-	void BlitCursorOverlay(ID3D11RenderTargetView *dstRtv, UINT dstW, UINT dstH,
-	                       ID3D11ShaderResourceView *cursorSrv, int dstX, int dstY, UINT curW, UINT curH);
-	void CompositeNativeHudLayers(ID3D11RenderTargetView *targetRtv, UINT width, UINT height);
-'@
-    $t = Replace-Once $t $oldPublic $newPublic "native HUD compositor API"
+    $publicAnchor = "ID3D11ShaderResourceView *cursorSrv, int dstX, int dstY, UINT curW, UINT curH);"
+    $publicInsert = $publicAnchor + "`n`tvoid CompositeNativeHudLayers(ID3D11RenderTargetView *targetRtv, UINT width, UINT height);"
+    $t = Replace-Once $t $publicAnchor $publicInsert "native HUD compositor API"
     $oldInfo = @'
 		bool             has3dAoWorld = false, mainIsMsaa = false;
 		uint32_t         last3dAoCmdOff = UINT32_MAX, msaa2dStartOff = UINT32_MAX;
