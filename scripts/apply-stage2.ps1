@@ -69,35 +69,26 @@ Patch-File "src/gfx/d3d11_presenter.h" {
 }
 Patch-File "src/gfx/d3d11_device_core.cpp" {
     param($t)
-    $old = @'
-	if (curFrameId == 300u || curFrameId == 600u || curFrameId == 1000u)
-		LogInfo("SimFrame %llu reached (RenderFPS=%.1f)", static_cast<unsigned long long>(curFrameId), m_presenter.MeasuredRenderFps());
-
-	const uint64_t nextFrameId = m_frameId.fetch_add(1u, std::memory_order_acq_rel) + 1u;
+    $anchor = "`tconst uint64_t nextFrameId = m_frameId.fetch_add(1u, std::memory_order_acq_rel) + 1u;"
+    if (!$t.Contains($anchor)) { throw "Stage 2 anchor missing: nextFrameId" }
+    $insert = @'
+if (m_appliedRenderScalePercent != g_cfg.renderScalePercent) {
+    m_presenter.Drain();
+    m_presenter.InvalidateReplayCache();
+    const D3DVIEWPORT9 savedVp = m_vp;
+    const RECT savedScissor = m_scissor;
+    if (CreateMainTargets(m_pp.BackBufferWidth, m_pp.BackBufferHeight)) {
+        m_vp = savedVp;
+        m_scissor = savedScissor;
+        LogInfo("RenderScale applied live: %u%%", m_appliedRenderScalePercent);
+    } else {
+        g_cfg.renderScalePercent = m_appliedRenderScalePercent;
+        SaveConfig();
+        LogWarn("RenderScale allocation failed; restored %u%%", m_appliedRenderScalePercent);
+    }
+}
 '@
-    $new = @'
-	if (curFrameId == 300u || curFrameId == 600u || curFrameId == 1000u)
-		LogInfo("SimFrame %llu reached (RenderFPS=%.1f)", static_cast<unsigned long long>(curFrameId), m_presenter.MeasuredRenderFps());
-
-	if (m_appliedRenderScalePercent != g_cfg.renderScalePercent) {
-		m_presenter.Drain();
-		m_presenter.InvalidateReplayCache();
-		const D3DVIEWPORT9 savedVp = m_vp;
-		const RECT savedScissor = m_scissor;
-		if (CreateMainTargets(m_pp.BackBufferWidth, m_pp.BackBufferHeight)) {
-			m_vp = savedVp;
-			m_scissor = savedScissor;
-			LogInfo("RenderScale applied live: %u%%", m_appliedRenderScalePercent);
-		} else {
-			g_cfg.renderScalePercent = m_appliedRenderScalePercent;
-			SaveConfig();
-			LogWarn("RenderScale allocation failed; restored %u%%", m_appliedRenderScalePercent);
-		}
-	}
-
-	const uint64_t nextFrameId = m_frameId.fetch_add(1u, std::memory_order_acq_rel) + 1u;
-'@
-    return Replace-Once $t $old $new "live scale transition"
+    return $t.Replace($anchor, $insert + "`n`t" + $anchor)
 }
 
 # Keep the virtual-GPU depth SRV physically matched to the color resource.
