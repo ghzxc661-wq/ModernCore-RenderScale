@@ -104,11 +104,11 @@ jobs:
             param($t)
             $helpEnTarget = 'SendSampChatInfo("{FF6EC7}/mc fps {FFFFFF}<0|10-10000> {CCCCCC}- FPS limit (0 = unlimited)");'
             if (!$t.Contains($helpEnTarget)) { throw "overlay_commands.cpp EN help target not found" }
-            $t = $t.Replace($helpEnTarget, $helpEnTarget + '`n`t`tSendSampChatInfo("{FF6EC7}/mc scale {FFFFFF}<0.50-1.00> {CCCCCC}- 3D render scale, step 0.05 (staged setting)");')
+            $t = $t.Replace($helpEnTarget, $helpEnTarget + "`n`t`tSendSampChatInfo(`"{FF6EC7}/mc scale {FFFFFF}<0.50-1.00> {CCCCCC}- 3D render scale, step 0.05 (staged setting)`");")
 
             $helpRuTarget = 'SendSampChatInfo("{FF6EC7}/mc fps {FFFFFF}<0|10-10000> {CCCCCC}- лимит FPS (0 = без лимита)");'
             if (!$t.Contains($helpRuTarget)) { throw "overlay_commands.cpp RU help target not found" }
-            $t = $t.Replace($helpRuTarget, $helpRuTarget + '`n`t`tSendSampChatInfo("{FF6EC7}/mc scale {FFFFFF}<0.50-1.00> {CCCCCC}- масштаб 3D, шаг 0.05 (параметр настройки)");')
+            $t = $t.Replace($helpRuTarget, $helpRuTarget + "`n`t`tSendSampChatInfo(`"{FF6EC7}/mc scale {FFFFFF}<0.50-1.00> {CCCCCC}- масштаб 3D, шаг 0.05 (параметр настройки)`");")
 
             $cmdPattern = 'if\s*\(_stricmp\(arg,\s*"menu"\)\s*==\s*0\)\s*\{\s*ToggleOverlayMenu\(\);\s*return;\s*\}'
             if (![regex]::IsMatch($t, $cmdPattern)) { throw "overlay_commands.cpp menu target not found" }
@@ -156,6 +156,8 @@ jobs:
           '@.Replace("`r`n", "`n")
             [regex]::Replace($t, $cmdPattern, $cmdInsert)
           }
+
+          [System.IO.File]::WriteAllText($cmdPath, $cmdText, [System.Text.Encoding]::UTF8)
 
       - name: Build ASI
         shell: cmd
