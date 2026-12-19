@@ -414,34 +414,27 @@ Patch-File "src/gfx/d3d11_exec_bind.cpp" {
 }
 Patch-File "src/gfx/d3d11_exec_retained.cpp" {
     param($t)
-    $oldWorld = @'
-			D3D11_VIEWPORT dvp{ static_cast<float>(m_vp.X), static_cast<float>(m_vp.Y),
-			                    static_cast<float>(m_vp.Width), static_cast<float>(m_vp.Height), 0.0f, 1.0f };
-			m_ctx->RSSetViewports(1, &dvp);
-			bool wtUsed = false, wtAbort = false;
-			m_worldText.Draw(m_ctx, useView, useProj, m_vp.Width, m_vp.Height,
+    $vpPattern = '(?s)D3D11_VIEWPORT dvp\{\s*static_cast<float>\(m_vp.X\), static_cast<float>\(m_vp.Y\),\s*static_cast<float>\(m_vp.Width\), static_cast<float>\(m_vp.Height\), 0.0f, 1.0f \};\s*m_ctx->RSSetViewports\(1, &dvp\);'
+    if (![regex]::IsMatch($t, $vpPattern)) { throw "Stage 2 anchor missing: world text viewport" }
+    $vpReplacement = @'
+const D3DVIEWPORT9 renderVp = BuildRenderViewport(m_vp);
+D3D11_VIEWPORT dvp{ static_cast<float>(renderVp.X), static_cast<float>(renderVp.Y),
+                    static_cast<float>(renderVp.Width), static_cast<float>(renderVp.Height), 0.0f, 1.0f };
+m_ctx->RSSetViewports(1, &dvp);
 '@
-    $newWorld = @'
-			const D3DVIEWPORT9 renderVp = BuildRenderViewport(m_vp);
-			D3D11_VIEWPORT dvp{ static_cast<float>(renderVp.X), static_cast<float>(renderVp.Y),
-			                    static_cast<float>(renderVp.Width), static_cast<float>(renderVp.Height), 0.0f, 1.0f };
-			m_ctx->RSSetViewports(1, &dvp);
-			bool wtUsed = false, wtAbort = false;
-			m_worldText.Draw(m_ctx, useView, useProj, renderVp.Width, renderVp.Height,
+    $t = [regex]::Replace($t, $vpPattern, $vpReplacement.TrimEnd(), 1)
+    $drawAnchor = "m_worldText.Draw(m_ctx, useView, useProj, m_vp.Width, m_vp.Height,"
+    $drawReplacement = "m_worldText.Draw(m_ctx, useView, useProj, renderVp.Width, renderVp.Height,"
+    $t = Replace-Once $t $drawAnchor $drawReplacement "world text scene dimensions"
+    $restorePattern = 'D3D11_VIEWPORT rvp\{\s*static_cast<float>\(m_vp.X\), static_cast<float>\(m_vp.Y\),\s*static_cast<float>\(m_vp.Width\), static_cast<float>\(m_vp.Height\), 1.0f - m_vp.MaxZ, 1.0f - m_vp.MinZ \};'
+    if (![regex]::IsMatch($t, $restorePattern)) { throw "Stage 2 anchor missing: world text viewport restore" }
+    $restoreReplacement = @'
+const D3DVIEWPORT9 restoreVp = BuildRenderViewport(m_vp);
+D3D11_VIEWPORT rvp{ static_cast<float>(restoreVp.X), static_cast<float>(restoreVp.Y),
+                    static_cast<float>(restoreVp.Width), static_cast<float>(restoreVp.Height), 1.0f - restoreVp.MaxZ, 1.0f - restoreVp.MinZ };
 '@
-    $t = Replace-Once $t $oldWorld $newWorld "world text scene viewport"
-    $oldRestore = @'
-			D3D11_VIEWPORT rvp{ static_cast<float>(m_vp.X), static_cast<float>(m_vp.Y),
-			                    static_cast<float>(m_vp.Width), static_cast<float>(m_vp.Height), 1.0f - m_vp.MaxZ, 1.0f - m_vp.MinZ };
-'@
-    $newRestore = @'
-			const D3DVIEWPORT9 restoreVp = BuildRenderViewport(m_vp);
-			D3D11_VIEWPORT rvp{ static_cast<float>(restoreVp.X), static_cast<float>(restoreVp.Y),
-			                    static_cast<float>(restoreVp.Width), static_cast<float>(restoreVp.Height), 1.0f - restoreVp.MaxZ, 1.0f - restoreVp.MinZ };
-'@
-    return Replace-Once $t $oldRestore $newRestore "world text viewport restore"
+    return [regex]::Replace($t, $restorePattern, $restoreReplacement.TrimEnd(), 1)
 }
-
 Patch-File "src/gfx/d3d11_device_draw.cpp" {
     param($t)
     $needle = "outEnv.rtHeight = m_curRT ? m_curRT->Desc().Height : m_pp.BackBufferHeight;"
