@@ -157,8 +157,6 @@ jobs:
             [regex]::Replace($t, $cmdPattern, $cmdInsert)
           }
 
-          [System.IO.File]::WriteAllText($cmdPath, $cmdText, [System.Text.Encoding]::UTF8)
-
       - name: Build ASI
         shell: cmd
         working-directory: upstream
