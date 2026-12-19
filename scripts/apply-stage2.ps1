@@ -129,26 +129,12 @@ Patch-File "src/gfx/d3d11_cmd_stream.h" {
 
 Patch-File "src/gfx/d3d11_exec_init.cpp" {
     param($t)
-    $oldPhysical = @'
-			mainW = td.Width; mainH = td.Height;
-			info.mainIsMsaa = (td.SampleDesc.Count > 1u && td.Format == DXGI_FORMAT_B8G8R8A8_UNORM && td.MipLevels == 1u && td.ArraySize == 1u);
-'@
-    $newPhysical = @'
-			mainW = td.Width; mainH = td.Height;
-			info.mainPhysicalW = mainW; info.mainPhysicalH = mainH;
-			info.mainIsMsaa = (td.SampleDesc.Count > 1u && td.Format == DXGI_FORMAT_B8G8R8A8_UNORM && td.MipLevels == 1u && td.ArraySize == 1u);
-'@
-    $t = Replace-Once $t $oldPhysical $newPhysical "physical main dimensions"
-    $oldLogical = @'
-			scanOnMain = (c.rtv == mainRtv);
-			scanRtW = c.rtW; scanRtH = c.rtH;
-'@
-    $newLogical = @'
-			scanOnMain = (c.rtv == mainRtv);
-			scanRtW = c.rtW; scanRtH = c.rtH;
-			if (scanOnMain) { info.mainLogicalW = c.rtW; info.mainLogicalH = c.rtH; }
-'@
-    return Replace-Once $t $oldLogical $newLogical "logical main dimensions"
+    $physicalAnchor = "info.mainIsMsaa = (td.SampleDesc.Count > 1u && td.Format == DXGI_FORMAT_B8G8R8A8_UNORM && td.MipLevels == 1u && td.ArraySize == 1u);"
+    $physicalInsert = "info.mainPhysicalW = mainW; info.mainPhysicalH = mainH;`n`t`t`t" + $physicalAnchor
+    $t = Replace-Once $t $physicalAnchor $physicalInsert "physical main dimensions"
+    $logicalAnchor = "scanRtW = c.rtW; scanRtH = c.rtH;"
+    $logicalInsert = $logicalAnchor + "`n`t`t`tif (scanOnMain) { info.mainLogicalW = c.rtW; info.mainLogicalH = c.rtH; }"
+    return Replace-Once $t $logicalAnchor $logicalInsert "logical main dimensions"
 }
 
 Patch-File "src/gfx/d3d11_hud_cache.cpp" {
