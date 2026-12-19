@@ -121,18 +121,10 @@ Patch-File "src/gfx/d3d11_cmd_stream.h" {
 '@
     $t = Replace-Once $t $oldDecl $newDecl "viewport transform declarations"
     $t = Replace-Once $t "m_simSnapW = 0, m_simSnapH = 0, m_curRtW = 0, m_curRtH = 0, m_simSnapSamples = 1u;" "m_simSnapW = 0, m_simSnapH = 0, m_curRtW = 0, m_curRtH = 0, m_curRtPhysicalW = 0, m_curRtPhysicalH = 0, m_simSnapSamples = 1u;" "active RT physical dimensions"
-    $oldState = @'
-	const D3DMATRIX          *m_replayLiveView        = nullptr;
-	ID3D11RenderTargetView   *m_execMainRtv           = nullptr;
-'@
-    $newState = @'
-	const D3DMATRIX          *m_replayLiveView        = nullptr;
-	ID3D11RenderTargetView   *m_execMainRtv           = nullptr;
-	uint32_t                  m_mainLogicalW = 0u, m_mainLogicalH = 0u, m_mainPhysicalW = 0u, m_mainPhysicalH = 0u;
-	float                     m_mainScaleX = 1.0f, m_mainScaleY = 1.0f;
-	bool                      m_mainScaled = false;
-'@
-    return Replace-Once $t $oldState $newState "executor scale state"
+    $statePattern = '(?m)^([ \t]*ID3D11RenderTargetView[ \t]+\*m_execMainRtv[ \t]*=[ \t]*nullptr;[ \t]*\r?\n)'
+    if (![regex]::IsMatch($t, $statePattern)) { throw "Stage 2 anchor missing: executor m_execMainRtv" }
+    $stateFields = "`tuint32_t m_mainLogicalW = 0u, m_mainLogicalH = 0u, m_mainPhysicalW = 0u, m_mainPhysicalH = 0u;`n`tfloat m_mainScaleX = 1.0f, m_mainScaleY = 1.0f;`n`tbool m_mainScaled = false;`n"
+    return [regex]::Replace($t, $statePattern, '$1' + $stateFields, 1)
 }
 
 Patch-File "src/gfx/d3d11_exec_init.cpp" {
