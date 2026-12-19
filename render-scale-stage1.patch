@@ -1,0 +1,175 @@
+diff --git a/src/core/config.h b/src/core/config.h
+--- a/src/core/config.h
++++ b/src/core/config.h
+@@ -32,6 +32,7 @@
+ 	bool     hudEnabled           = true;  // M6 Telemetry HUD (HudToggleKey / /mc hud)
+ 	uint32_t hudToggleVk          = 0x7Bu; // VK_F12 default (configurable via HudToggleKey in ModernCore.ini)
+ 	char     hudToggleKeyName[16] = "F12";
++	uint32_t renderScalePercent   = 80u;   // 50..100, step 5; 100 = native resolution
+ 	uint32_t maxFps               = 0;     // 0 = uncapped
+ 	uint32_t simHz                = 100;   // 100 Hz default (0 = uncapped 1:1 true FPS, or 20-1000 Hz)
+ 	uint32_t pedTickHz            = 100;   // Local player physics tickrate (running/jumping/+C/shooting): 100 default, 0 = off, or 20-1000 Hz (/mc pedtick)
+diff --git a/src/core/config.cpp b/src/core/config.cpp
+--- a/src/core/config.cpp
++++ b/src/core/config.cpp
+@@ -131,6 +131,9 @@
+ 		"; Settings menu hotkey: F12 default (F1-F24, INSERT, HOME, END, DELETE, PAUSE, A-Z, 0-9, 0x7B, or NONE)\r\n"
+ 		"HudToggleKey=%s\r\n"
+ 		"\r\n"
++		"; 3D scene render scale (0.50..1.00, step 0.05; 1.00 = native)\r\n"
++		"RenderScale=%u.%02u\r\n"
++		"\r\n"
+ 		"; Visual FPS cap (0 = unlimited, or 10-10000; changeable live via /mc fps or /fpslimit)\r\n"
+ 		"MaxFps=%u\r\n"
+ 		"\r\n"
+@@ -155,7 +158,7 @@
+ 		"; Language: 0 = Russian (default), 1 = English, 2 = Chinese\r\n"
+ 		"Language=%u\r\n"
+ 		"English=%u\r\n"
+-		"ConfigVersion=22\r\n",
++		"ConfigVersion=23\r\n",
+ 		g_cfg.enabled ? 1u : 0u,
+ 		g_cfg.allowTearing ? 1u : 0u,
+ 		g_cfg.asyncPresent ? 1u : 0u,
+@@ -181,6 +184,8 @@
+ 		g_cfg.arizonaCpuOpt ? 1u : 0u,
+ 		g_cfg.hudEnabled ? 1u : 0u,
+ 		g_cfg.hudToggleKeyName,
++		g_cfg.renderScalePercent / 100u,
++		g_cfg.renderScalePercent % 100u,
+ 		GetMaxFps(),
+ 		g_cfg.simHz,
+ 		g_cfg.pedTickHz,
+@@ -276,6 +281,9 @@
+ 		"; Клавиша меню настроек: по умолчанию F12 (F1-F24, INSERT, HOME, END, DELETE, PAUSE, A-Z, 0-9, 0x7B, либо NONE)\r\n"
+ 		"HudToggleKey=%s\r\n"
+ 		"\r\n"
++		"; Масштаб 3D-сцены (0.50..1.00, шаг 0.05; 1.00 = родное разрешение)\r\n"
++		"RenderScale=%u.%02u\r\n"
++		"\r\n"
+ 		"; Лимит FPS на рендер (0 = без лимита, либо любое число 10-10000; меняется прямо в игре через /mc fps)\r\n"
+ 		"MaxFps=%u\r\n"
+ 		"\r\n"
+@@ -300,7 +308,7 @@
+ 		"; Язык интерфейса: 0 = Русский (по умолчанию), 1 = English, 2 = 中文\r\n"
+ 		"Language=%u\r\n"
+ 		"English=%u\r\n"
+-		"ConfigVersion=22\r\n",
++		"ConfigVersion=23\r\n",
+ 		g_cfg.enabled ? 1u : 0u,
+ 		g_cfg.allowTearing ? 1u : 0u,
+ 		g_cfg.asyncPresent ? 1u : 0u,
+@@ -326,6 +334,8 @@
+ 		g_cfg.arizonaCpuOpt ? 1u : 0u,
+ 		g_cfg.hudEnabled ? 1u : 0u,
+ 		g_cfg.hudToggleKeyName,
++		g_cfg.renderScalePercent / 100u,
++		g_cfg.renderScalePercent % 100u,
+ 		GetMaxFps(),
+ 		g_cfg.simHz,
+ 		g_cfg.pedTickHz,
+@@ -437,6 +447,7 @@
+ 	{
+ 		const uint32_t defaultSimHz = DetectDefaultSimHz();
+ 		g_cfg.simHz = defaultSimHz;
++		g_cfg.renderScalePercent = 80u;
+ 		WriteIniUtf8(true);
+ 		auto getBool = [](const char *k, int def) {
+ 			return GetPrivateProfileIntA("ModernCore", k, def, g_iniPath) != 0;
+@@ -472,6 +483,21 @@
+ 		g_cfg.hudToggleVk = ParseKeyNameToVk(keyBuf);
+ 		FormatVkName(g_cfg.hudToggleVk, g_cfg.hudToggleKeyName, sizeof(g_cfg.hudToggleKeyName));
+ 	}
++	{
++		char scaleBuf[32]{};
++		GetPrivateProfileStringA("ModernCore", "RenderScale", "0.80", scaleBuf, sizeof(scaleBuf), g_iniPath);
++		char *scaleEnd = nullptr;
++		const float scaleValue = strtof(scaleBuf, &scaleEnd);
++		while (scaleEnd && (*scaleEnd == ' ' || *scaleEnd == '\t' || *scaleEnd == '\r' || *scaleEnd == '\n')) ++scaleEnd;
++		if (scaleEnd != scaleBuf && scaleEnd && *scaleEnd == '\0' && scaleValue >= 0.50f && scaleValue <= 1.00f) {
++			const uint32_t scalePercent = static_cast<uint32_t>(scaleValue * 100.0f + 0.5f);
++			const float normalizedScale = static_cast<float>(scalePercent) / 100.0f;
++			const float scaleDelta = scaleValue - normalizedScale;
++			if (scalePercent >= 50u && scalePercent <= 100u && (scalePercent % 5u) == 0u &&
++			    scaleDelta >= -0.001f && scaleDelta <= 0.001f)
++				g_cfg.renderScalePercent = scalePercent;
++		}
++	}
+ 	g_cfg.maxFps            = static_cast<uint32_t>(GetPrivateProfileIntA("ModernCore", "MaxFps", 0, g_iniPath));
+ 	g_cfg.simHz             = static_cast<uint32_t>(GetPrivateProfileIntA("ModernCore", "SimHz", static_cast<int>(defaultSimHz), g_iniPath));
+ 	{
+@@ -559,6 +585,13 @@
+ 		// Remove ForcedLevel from user INI (engine tier is managed automatically by Boot Sentinel).
+ 		migrated = true;
+ 	}
++	if (cfgVer < 23u) {
++		// Introduce the configurable 3D render-scale setting (default 0.80).
++		g_cfg.renderScalePercent = 80u;
++		migrated = true;
++	}
++	if (g_cfg.renderScalePercent < 50u || g_cfg.renderScalePercent > 100u || (g_cfg.renderScalePercent % 5u) != 0u)
++		g_cfg.renderScalePercent = 80u;
+ 	if (g_cfg.simHz != 0u && (g_cfg.simHz < 20u || g_cfg.simHz > 1000u))
+ 		g_cfg.simHz = defaultSimHz;
+diff --git a/src/ui/overlay_commands.cpp b/src/ui/overlay_commands.cpp
+--- a/src/ui/overlay_commands.cpp
++++ b/src/ui/overlay_commands.cpp
+@@ -22,6 +22,7 @@
+ 		_snprintf_s(line, sizeof(line), _TRUNCATE, "{FF6EC7}%s {CCCCCC}- open settings menu | {FF6EC7}/mc hud {CCCCCC}- toggle HUD | {FF6EC7}/mc lang {FFFFFF}[ru|en|zh] {CCCCCC}| {FF6EC7}/mc reset", g_cfg.hudToggleKeyName);
+ 		SendSampChatInfo(line);
+ 		SendSampChatInfo("{FF6EC7}/mc fps {FFFFFF}<0|10-10000> {CCCCCC}- FPS limit (0 = unlimited)");
++		SendSampChatInfo("{FF6EC7}/mc scale {FFFFFF}<0.50-1.00> {CCCCCC}- 3D render scale, step 0.05 (staged setting)");
+ 		SendSampChatInfo("{FF6EC7}/mc tick {FFFFFF}<0|20-1000> {CCCCCC}- Sim tickrate (100 default, 60-100 recommended for PvP)");
+ 		SendSampChatInfo("{FF6EC7}/mc pedtick {FFFFFF}<0|20-1000> {CCCCCC}- Local player & car physics tickrate (100 default, 0 = off; alias: /mc cbug)");
+ 		SendSampChatInfo("{FF6EC7}/mc ao {FFFFFF}<0|1|2> {CCCCCC}- Ambient Occlusion HBAO+ (0=off, 1=med, 2=high)");
+@@ -33,6 +34,7 @@
+ 		_snprintf_s(line, sizeof(line), _TRUNCATE, "{FF6EC7}%s {CCCCCC}- меню настроек | {FF6EC7}/mc hud {CCCCCC}- скрыть/показать HUD | {FF6EC7}/mc lang {FFFFFF}[ru|en|zh] {CCCCCC}| {FF6EC7}/mc reset", g_cfg.hudToggleKeyName);
+ 		SendSampChatInfo(line);
+ 		SendSampChatInfo("{FF6EC7}/mc fps {FFFFFF}<0|10-10000> {CCCCCC}- лимит FPS (0 = без лимита)");
++		SendSampChatInfo("{FF6EC7}/mc scale {FFFFFF}<0.50-1.00> {CCCCCC}- масштаб 3D, шаг 0.05 (параметр настройки)");
+ 		SendSampChatInfo("{FF6EC7}/mc tick {FFFFFF}<0|20-1000> {CCCCCC}- тики мира (100 дефолт, 60-100 для PvP/каптов)");
+ 		SendSampChatInfo("{FF6EC7}/mc pedtick {FFFFFF}<0|20-1000> {CCCCCC}- тики физики персонажа/авто/стрельбы (100 дефолт, 0 = выкл; алиас: /mc cbug)");
+ 		SendSampChatInfo("{FF6EC7}/mc ao {FFFFFF}<0|1|2> {CCCCCC}- Ambient Occlusion HBAO+ (0=выкл, 1=средний, 2=высокий)");
+@@ -54,6 +56,42 @@
+ 	}
+ 	if (_stricmp(arg, "menu") == 0) {
+ 		ToggleOverlayMenu();
++		return;
++	}
++	if (_strnicmp(arg, "scale", 5) == 0 && (arg[5] == '\0' || arg[5] == ' ' || arg[5] == '\t')) {
++		const char *sub = arg + 5;
++		while (*sub == ' ' || *sub == '\t') ++sub;
++		char msg[192]{};
++		if (*sub == '\0') {
++			_snprintf_s(msg, sizeof(msg), _TRUNCATE,
++				"{FF6EC7}<ModernCore> {FFFFFF}Render Scale config: {A8FFB0}%u.%02u {CCCCCC}(stored setting; renderer integration is not active yet)",
++				g_cfg.renderScalePercent / 100u, g_cfg.renderScalePercent % 100u);
++			SendSampChatInfo(msg);
++			return;
++		}
++		char *scaleEnd = nullptr;
++		const float scaleValue = strtof(sub, &scaleEnd);
++		while (scaleEnd && (*scaleEnd == ' ' || *scaleEnd == '\t' || *scaleEnd == '\r' || *scaleEnd == '\n')) ++scaleEnd;
++		if (scaleEnd == sub || !scaleEnd || *scaleEnd != '\0' || !(scaleValue >= 0.50f && scaleValue <= 1.00f)) {
++			SendSampChatInfo("{FF6EC7}<ModernCore> {FFFFFF}Usage: {CCCCCC}/mc scale <0.50..1.00, step 0.05>");
++			return;
++		}
++		const uint32_t scalePercent = static_cast<uint32_t>(scaleValue * 100.0f + 0.5f);
++		const float normalizedScale = static_cast<float>(scalePercent) / 100.0f;
++		const float scaleDelta = scaleValue - normalizedScale;
++		if (scalePercent < 50u || scalePercent > 100u || (scalePercent % 5u) != 0u ||
++		    scaleDelta < -0.001f || scaleDelta > 0.001f) {
++			SendSampChatInfo("{FF6EC7}<ModernCore> {FFFFFF}Scale must use 0.05 steps: 0.50, 0.55, ... 1.00.");
++			return;
++		}
++		g_cfg.renderScalePercent = scalePercent;
++		SaveConfig();
++		_snprintf_s(msg, sizeof(msg), _TRUNCATE,
++			"{FF6EC7}<ModernCore> {FFFFFF}Render Scale config saved: {A8FFB0}%u.%02u {CCCCCC}(renderer integration is the next stage)",
++			scalePercent / 100u, scalePercent % 100u);
++		SendSampChatInfo(msg);
++		LogInfo("Overlay: stored RenderScale=%u.%02u; render-target scaling is not enabled in this stage",
++			scalePercent / 100u, scalePercent % 100u);
+ 		return;
+ 	}
+ 	if ((_strnicmp(arg, "ao", 2) == 0 && (arg[2] == '\0' || arg[2] == ' ' || arg[2] == '\t')) ||
