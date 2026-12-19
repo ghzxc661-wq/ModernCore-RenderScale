@@ -120,7 +120,7 @@ Patch-File "src/gfx/d3d11_cmd_stream.h" {
 	void            RestoreVpScissor();
 '@
     $t = Replace-Once $t $oldDecl $newDecl "viewport transform declarations"
-    $t = Replace-Once $t "uint32_t m_simSnapW = 0, m_simSnapH = 0, m_curRtW = 0, m_curRtH = 0, m_simSnapSamples = 1u;" "uint32_t m_simSnapW = 0, m_simSnapH = 0, m_curRtW = 0, m_curRtH = 0, m_curRtPhysicalW = 0, m_curRtPhysicalH = 0, m_simSnapSamples = 1u;" "active RT physical dimensions"
+    $t = Replace-Once $t "m_simSnapW = 0, m_simSnapH = 0, m_curRtW = 0, m_curRtH = 0, m_simSnapSamples = 1u;" "m_simSnapW = 0, m_simSnapH = 0, m_curRtW = 0, m_curRtH = 0, m_curRtPhysicalW = 0, m_curRtPhysicalH = 0, m_simSnapSamples = 1u;" "active RT physical dimensions"
     $oldState = @'
 	const D3DMATRIX          *m_replayLiveView        = nullptr;
 	ID3D11RenderTargetView   *m_execMainRtv           = nullptr;
