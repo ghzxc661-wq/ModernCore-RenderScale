@@ -45,7 +45,16 @@ const UINT targetH = (std::max)(64u, static_cast<UINT>((static_cast<uint64_t>(h)
     $t = $t.Replace($needle, $insert)
     $t = Replace-Once $t "D3D11_TEXTURE2D_DESC cd{ w, h, 1u, 1u, DXGI_FORMAT_B8G8R8A8_UNORM," "D3D11_TEXTURE2D_DESC cd{ targetW, targetH, 1u, 1u, DXGI_FORMAT_B8G8R8A8_UNORM," "color target allocation"
     $t = Replace-Once $t "D3D11_TEXTURE2D_DESC dd{ w, h, 1u, 1u, dFmt," "D3D11_TEXTURE2D_DESC dd{ targetW, targetH, 1u, 1u, dFmt," "depth target allocation"
-    $tailPattern = '(?m)^(\s*m_scissor\s*=\s*\{\s*0,\s*0,\s*static_cast<LONG>\(w\),\s*static_cast<LONG>\(h\)\s*\};\r?\n\s*return true;)\s*
+    $needle = 'm_scissor = { 0, 0, static_cast<LONG>(w), static_cast<LONG>(h) };'
+    if (!$t.Contains($needle)) { throw "Stage 2 anchor missing: CreateMainTargets scissor" }
+    $tail = @'
+m_appliedRenderScalePercent = scalePercent;
+if (scalePercent != 100u)
+`tLogInfo("RenderScale: logical %ux%u -> physical %ux%u (%u%%)", w, h, targetW, targetH, scalePercent);
+'@.Replace('`t', [string][char]9)
+    $replacement = $needle + "`n`t" + $tail
+    $t = $t.Replace($needle, $replacement)
+    return $t
 }
 Patch-File "src/gfx/d3d11_presenter.h" {
     param($t)
